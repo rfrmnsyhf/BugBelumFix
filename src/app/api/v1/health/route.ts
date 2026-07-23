@@ -8,7 +8,12 @@ export async function GET() {
     const { error } = await supabase.from("system_settings").select("key").limit(1);
 
     if (error) {
-      if (error.code === "42P01") {
+      const isTableMissing =
+        error.code === "42P01" ||
+        error.message?.includes("Could not find the table") ||
+        error.message?.includes("does not exist");
+
+      if (isTableMissing) {
         return NextResponse.json({
           ok: true,
           database: "reachable",
@@ -17,11 +22,10 @@ export async function GET() {
         });
       }
 
-      return NextResponse.json({
-        ok: false,
-        database: "error",
-        error: error.message,
-      }, { status: 500 });
+      return NextResponse.json(
+        { ok: false, database: "error", error: error.message },
+        { status: 500 },
+      );
     }
 
     return NextResponse.json({
