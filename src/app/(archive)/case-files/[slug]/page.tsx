@@ -1,7 +1,3 @@
-export default function CaseFileDetailPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default function CaseFileDetailPage() {
   return <div>Case File Detail</div>;
 }

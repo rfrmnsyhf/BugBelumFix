@@ -1,7 +1,3 @@
-export default function UserProfilePage({
-  params,
-}: {
-  params: Promise<{ username: string }>;
-}) {
+export default function UserProfilePage() {
   return <div>User Profile</div>;
 }
