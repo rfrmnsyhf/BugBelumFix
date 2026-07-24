@@ -1,12 +1,9 @@
 -- ============================================================
--- TRIGGERS
+-- 0009: Triggers
 -- Wire functions to table events.
--- Run order: 0007 (requires 0006_functions)
 -- ============================================================
 
 -- ---- updated_at triggers ----
--- Applied to every table that has an updated_at column.
-
 CREATE TRIGGER trg_seasons_updated_at
   BEFORE UPDATE ON seasons
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
@@ -119,31 +116,11 @@ CREATE TRIGGER trg_timeline_events_event_code
   EXECUTE FUNCTION generate_event_code();
 
 -- ---- ownership version bump ----
-CREATE OR REPLACE FUNCTION bump_ownership_version()
-RETURNS TRIGGER AS $$
-BEGIN
-  IF NEW.unit_id = OLD.unit_id AND NEW.is_current = false AND OLD.is_current = true THEN
-    NEW.version := OLD.version + 1;
-  END IF;
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
 CREATE TRIGGER trg_ownerships_version
   BEFORE UPDATE ON ownerships
   FOR EACH ROW EXECUTE FUNCTION bump_ownership_version();
 
 -- ---- document tsvector auto-update ----
-CREATE OR REPLACE FUNCTION documents_tsvector_update()
-RETURNS TRIGGER AS $$
-BEGIN
-  NEW.content_tsvector :=
-    setweight(to_tsvector('english', COALESCE(NEW.title, '')), 'A') ||
-    setweight(to_tsvector('english', COALESCE(NEW.body, '')), 'B');
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
 CREATE TRIGGER trg_documents_tsvector
   BEFORE INSERT OR UPDATE OF title, body ON documents
   FOR EACH ROW EXECUTE FUNCTION documents_tsvector_update();

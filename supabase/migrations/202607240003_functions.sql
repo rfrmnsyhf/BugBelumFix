@@ -1,7 +1,6 @@
 -- ============================================================
--- FUNCTIONS
+-- 0003: Functions
 -- Reusable PostgreSQL functions (generators, utilities).
--- Run order: 0006
 -- ============================================================
 
 -- ---- updated_at trigger function ----
@@ -13,10 +12,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION update_updated_at() IS 'Generic updated_at trigger. Applied to all tables with updated_at column.';
-
 -- ---- Generate archive_number (trigger function) ----
--- Format: AR-{season_number}-{case_code}-{sequence}
+-- Format: AR-{YY}-{CC}-{NNNN}
 -- Example: AR-25-NS-0001
 CREATE OR REPLACE FUNCTION generate_archive_number()
 RETURNS TRIGGER AS $$
@@ -50,9 +47,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION generate_archive_number() IS 'Trigger function: auto-generates archive_number on documents insert. Format: AR-YY-CC-NNNN.';
-
--- ---- Generate collector_code ----
+-- ---- Generate collector_code (trigger function) ----
 -- Format: BBF-{6-digit zero-padded}
 -- Example: BBF-000001
 CREATE OR REPLACE FUNCTION generate_collector_code()
@@ -72,10 +67,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION generate_collector_code() IS 'Auto-generates collector_code on user_profiles insert.';
-
--- ---- Generate batch_code ----
--- Format: BATCH-{YYYYMMDD}-{sequence}
+-- ---- Generate batch_code (trigger function) ----
+-- Format: BATCH-{YYYYMMDD}-{NNN}
 CREATE OR REPLACE FUNCTION generate_batch_code()
 RETURNS TRIGGER AS $$
 DECLARE
@@ -85,11 +78,11 @@ BEGIN
   v_date_prefix := 'BATCH-' || TO_CHAR(now(), 'YYYYMMDD') || '-';
 
   SELECT COALESCE(MAX(
-    CAST(SUBSTRING(tb.batch_code FROM '(\d+)$') AS INTEGER)
+    CAST(SUBSTRING(batch_code FROM '(\d+)$') AS INTEGER)
   ), 0) + 1
   INTO v_next_seq
-  FROM token_batches tb
-  WHERE tb.batch_code LIKE v_date_prefix || '%';
+  FROM token_batches
+  WHERE batch_code LIKE v_date_prefix || '%';
 
   NEW.batch_code := v_date_prefix || LPAD(v_next_seq::TEXT, 3, '0');
 
@@ -97,9 +90,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION generate_batch_code() IS 'Auto-generates batch_code on token_batches insert.';
-
--- ---- Generate token_code ----
+-- ---- Generate token_code (trigger function) ----
 -- Format: TOKEN-{12-char random hex}
 CREATE OR REPLACE FUNCTION generate_token_code()
 RETURNS TRIGGER AS $$
@@ -111,9 +102,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION generate_token_code() IS 'Auto-generates random token_code if empty.';
-
--- ---- Generate transfer token code ----
+-- ---- Generate transfer token code (trigger function) ----
 -- Format: XFER-{8-char random hex}
 CREATE OR REPLACE FUNCTION generate_transfer_code()
 RETURNS TRIGGER AS $$
@@ -125,10 +114,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION generate_transfer_code() IS 'Auto-generates transfer token code.';
-
--- ---- Generate event_code for timeline ----
--- Format: EV-{YYYYMMDD}-{sequence}
+-- ---- Generate event_code (trigger function) ----
+-- Format: EV-{YYYYMMDD}-{NNN}
 CREATE OR REPLACE FUNCTION generate_event_code()
 RETURNS TRIGGER AS $$
 DECLARE
@@ -138,11 +125,11 @@ BEGIN
   v_date_prefix := 'EV-' || TO_CHAR(COALESCE(NEW.event_at, now()), 'YYYYMMDD') || '-';
 
   SELECT COALESCE(MAX(
-    CAST(SUBSTRING(te.event_code FROM '(\d+)$') AS INTEGER)
+    CAST(SUBSTRING(event_code FROM '(\d+)$') AS INTEGER)
   ), 0) + 1
   INTO v_next_seq
-  FROM timeline_events te
-  WHERE te.event_code LIKE v_date_prefix || '%';
+  FROM timeline_events
+  WHERE event_code LIKE v_date_prefix || '%';
 
   NEW.event_code := v_date_prefix || LPAD(v_next_seq::TEXT, 3, '0');
 
@@ -150,4 +137,35 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION generate_event_code() IS 'Auto-generates event_code on timeline_events insert.';
+-- ---- is_admin helper ----
+CREATE OR REPLACE FUNCTION is_admin()
+RETURNS BOOLEAN AS $$
+BEGIN
+  RETURN EXISTS (
+    SELECT 1 FROM admin_roles
+    WHERE user_id = auth.uid()
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+
+-- ---- document tsvector update ----
+CREATE OR REPLACE FUNCTION documents_tsvector_update()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.content_tsvector :=
+    setweight(to_tsvector('english', COALESCE(NEW.title, '')), 'A') ||
+    setweight(to_tsvector('english', COALESCE(NEW.body, '')), 'B');
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ---- ownership version bump ----
+CREATE OR REPLACE FUNCTION bump_ownership_version()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.unit_id = OLD.unit_id AND NEW.is_current = false AND OLD.is_current = true THEN
+    NEW.version := OLD.version + 1;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
